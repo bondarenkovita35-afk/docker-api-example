@@ -140,6 +140,7 @@ PermitRootLogin no
 EOF
 chmod 644 /etc/ssh/sshd_config.d/10-devops-hardening.conf
 # Testa konfigurationen INNAN omstart, annars kan vi låsa ute oss själva
+mkdir -p /run/sshd   # sshd -t kräver katalogen, den skapas annars först när ssh startar
 if sshd -t; then
     systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
     ok "SSH: bara nyckelinloggning, root får inte logga in"
@@ -150,11 +151,21 @@ fi
 
 # --- 7. fail2ban --------------------------------------------------------------
 log "7/9 Konfigurerar fail2ban"
-# jail.local skapas bara första gången, så att egna ändringar inte skrivs över
-if [[ ! -f /etc/fail2ban/jail.local ]]; then
-    cp /etc/fail2ban/jail.conf /etc/fail2ban/jail.local
-fi
-systemctl enable --now fail2ban
+# En liten egen fil i stället för en kopia av hela jail.conf. Kopian (jail.local)
+# skriver över Ubuntus backend=systemd, och då startar fail2ban inte om
+# /var/log/auth.log saknas.
+cat > /etc/fail2ban/jail.d/devops.local <<'EOF'
+# Installerad av setup.sh
+[sshd]
+enabled = true
+backend = systemd
+maxretry = 5
+findtime = 10m
+bantime = 10m
+EOF
+systemctl enable fail2ban >/dev/null 2>&1
+systemctl restart fail2ban
+sleep 2
 ok "fail2ban aktiv (sshd-jail: blockerar IP efter för många misslyckade försök)"
 
 # --- 8. Brandvägg -------------------------------------------------------------
@@ -226,8 +237,10 @@ check_cmd "PostgreSQL" psql --version
 check_cmd "Supervisor" supervisorctl version
 check_cmd "jq"         jq --version
 
+# Ubuntu 24.04 startar ssh via ssh.socket, därför räcker det att en av dem är active
 for svc in postgresql nginx supervisor cron fail2ban ssh; do
-    if systemctl is-active --quiet "${svc}"; then
+    if systemctl is-active --quiet "${svc}" \
+        || { [[ "${svc}" == "ssh" ]] && systemctl is-active --quiet ssh.socket; }; then
         ok "Tjänsten ${svc} är active"
     else
         warn "Tjänsten ${svc} är INTE active"

@@ -8,12 +8,11 @@ och övervakning med larm till Discord.
 ## Arkitektur
 
 ```
- Student A (Windows)      Student B (Windows)           Webbläsare
-   ssh -i devops-key.pem    ssh -i devops_studentb       http://<Elastic-IP>/docs
-        │ 22                     │ 22                           │ 80
-        └───────────┬────────────┘                              │
-                    ▼                                           ▼
- ┌──── AWS Security Group: in 22 (våra två IP), in 80 (alla) ───────────────┐
+   Min dator (Windows)                        Webbläsare
+   ssh -i devops-key.pem                      http://<Elastic-IP>/docs
+        │ 22                                       │ 80
+        ▼                                          ▼
+ ┌──── AWS Security Group: in 22 (min IP), in 80 (alla) ────────────────────┐
  │  EC2 t3.micro, Ubuntu 24.04 LTS, Elastic IP                              │
  │  UFW: 22, 80   ·   fail2ban (SSH)                                        │
  │                                                                          │
@@ -35,7 +34,7 @@ Port 8000 och 5432 är **inte** öppna mot internet.
 | # | Krav | Lösning |
 |---|------|---------|
 | 1 | EC2 free tier, Security Groups, Elastic IP, från scratch | t3.micro, SG 22/80, Elastic IP ([docs/GUIDE.md](docs/GUIDE.md) steg 1–2) |
-| 2 | SSH-nycklar för båda datorerna | AWS-nyckel för `ubuntu` + eget konto `studentb` med egen nyckel ([deploy/scripts/add_user.sh](deploy/scripts/add_user.sh)) |
+| 2 | SSH-nycklar | AWS-nyckel för `ubuntu`. En andra dator eller användare kan läggas till med egen nyckel ([deploy/scripts/add_user.sh](deploy/scripts/add_user.sh)) |
 | 3 | Bash-skript: alias, paket, extra användare, SCP + körning | [deploy/scripts/setup.sh](deploy/scripts/setup.sh) |
 | 4 | Klona repot till en användares hemkatalog | `/home/fastapi_service/fastapi_app` |
 | 5 | Backup med CRON (databas + loggar) | [deploy/scripts/backup.sh](deploy/scripts/backup.sh), kopia till egen dator med `scp` |
@@ -58,7 +57,8 @@ deploy/
   config/crontab.txt      rader för sudo crontab -e
   config/monitor.env.example
   scripts/setup.sh        grundinstallation (scp + sudo bash)
-  scripts/add_user.sh     konto + SSH-nyckel för student B
+  scripts/deploy.sh       driftsätter allt efter setup.sh
+  scripts/add_user.sh     extra konto med egen SSH-nyckel
   scripts/backup.sh       pg_dump + loggar
   scripts/monitor_system.sh  övervakning + Discord
   scripts/smoke_test.sh   testar alla endpoints
@@ -78,15 +78,20 @@ TROUBLESHOOTING.md        vanliga fel och lösningar
 | `start.sh` kör `setup.py` vid varje start | `setup.py` körs en gång | annars dupliceras testrecensioner |
 | `--workers 2` | `--workers 1` | testat: med 2 workers kunde Supervisor inte starta om efter krasch (port upptagen); 1 GB RAM |
 | monitor skriver bara logg | logg + Discord + SSH-kontroll | G-krav 6 |
+| `cp jail.conf jail.local` | egen fil i `/etc/fail2ban/jail.d/` | testat: kopian skriver över `backend = systemd`, och fail2ban startar inte om `auth.log` saknas |
 | ingen backup | backup.sh + CRON + scp | G-krav 5 |
 
-## Testat lokalt (Ubuntu WSL)
+## Testat
 
-- `bash -n` och ShellCheck: alla skript utan anmärkningar.
-- API mot PostgreSQL 18 med `fastapi_user`, `setup.py`, Supervisor (krasch → automatisk omstart), Nginx-konfiguration (`nginx -t`) och `smoke_test.sh` via Nginx: 10 PASS.
-- `monitor_system.sh` mot en lokal test-webhook: testmeddelande, SSH-larm, API-nere, återställt.
-- `pg_dump` + `pg_restore` av databasen.
-- Inte testat lokalt: `setup.sh` och `backup.sh` i sin helhet (kräver root, apt och systemd på en riktig server). Testas vid repetitionen på EC2.
+Hela flödet är testat på en ren Ubuntu 24.04 med systemd, i en container:
+
+- `setup.sh` och `deploy.sh`: utan fel, även när de körs en andra gång.
+- `smoke_test.sh` via Nginx: 10 PASS, 0 FAIL.
+- Krasch (`kill -9`): Supervisor startar API:t igen.
+- Omstart av servern: API, Nginx, PostgreSQL, CRON och fail2ban startar av sig själva.
+- `backup.sh` och återställning med `pg_restore`: alla rader kommer tillbaka.
+
+Det som bara kan testas på AWS är Security Group och Elastic IP.
 
 ## Säkerhet
 

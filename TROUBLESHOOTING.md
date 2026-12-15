@@ -10,7 +10,7 @@ Logs: `sudo tail -n 30 /var/log/fastapi_app/error.log` (API), `sudo tail /var/lo
 |---------|-------|-----|
 | `Connection timed out` | no port 22 rule for your IP | SG → Inbound → SSH → My IP. IP: `curl.exe -s https://checkip.amazonaws.com` |
 | `UNPROTECTED PRIVATE KEY FILE` | key permissions too open | `icacls $HOME\.ssh\devops-key.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"` |
-| `Permission denied (publickey)` | wrong key/user | A: `ubuntu@` + `.pem`; B: `studentb@` + `devops_studentb` (not `.pub`) |
+| `Permission denied (publickey)` | wrong key/user | use `ubuntu@` with the `.pem` file, not a `.pub` file |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | new server on the same IP | `ssh-keygen -R <ELASTIC-IP>` |
 | banned by fail2ban | too many failed attempts | wait 10 min or from another account: `sudo fail2ban-client set sshd unbanip <IP>` |
 

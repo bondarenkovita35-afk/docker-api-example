@@ -9,7 +9,7 @@ computers, a Bash setup script copied with `scp`, CRON backups and monitoring wi
 | Label | Where | Prompt looks like |
 |-------|-------|-------------------|
 | **PowerShell** | your Windows computer | `PS C:\Users\<name>>` |
-| **EC2** | the AWS server over SSH | `ubuntu@ip-…:~$` or `studentb@ip-…:~$` |
+| **EC2** | the AWS server over SSH | `ubuntu@ip-…:~$` |
 | **EC2 as fastapi_service** | after `sudo -iu fastapi_service` | `fastapi_service@ip-…:~$` |
 | **WSL** | Linux on your own computer | `<user>@<computer>:~$` |
 
@@ -48,6 +48,7 @@ computers, a Bash setup script copied with `scp`, CRON backups and monitoring wi
 | `start.sh` runs `setup.py` on every start | `setup.py` is run **once** by hand | tested: every run inserts the sample reviews again (duplicates) |
 | `--workers 2` | `--workers 1` | tested: with 2 workers, a crash of the master left port 8000 busy and Supervisor could not restart the API; 1 GB RAM is enough for 1 worker |
 | monitoring only writes a log | log **+ Discord** + SSH failure check | G requirement 6 |
+| `cp jail.conf jail.local` | small file in `/etc/fail2ban/jail.d/` | tested: the copy overrides Ubuntu's `backend = systemd`, and fail2ban does not start when `/var/log/auth.log` is missing |
 | no backup | `backup.sh` + CRON + copy to own computer with `scp` | G requirement 5 |
 | `git clone ... /var/www/fastapi_app .` | no trailing dot | with the dot git fails with `Too many arguments` |
 
@@ -73,17 +74,17 @@ Open the folder in VS Code; you will copy the contents of `deploy/config/...` fr
 Discord → your server → **Server Settings** → **Integrations** → **Webhooks** → **New Webhook** →
 choose a channel → **Copy Webhook URL**. Keep it private. Delete the webhook after the exam.
 
-### 0.4 Student B's public IP
+### 0.4 Public IP of a second computer (optional)
 
 **PowerShell**
 ```powershell
 curl.exe -s https://checkip.amazonaws.com
 ```
-Send the IP to Student A for the Security Group rule. Check again on recording day (it changes with the network).
+Run it on the second computer and use the address in the Security Group rule. It changes with the network.
 
 ---
 
-## Step 1. EC2 (Student A)
+## Step 1. EC2
 
 Concepts:
 - **AMI** — disk image with the operating system: *Ubuntu Server 24.04 LTS*.
@@ -99,8 +100,8 @@ AWS Console:
 4. Instance type: **t3.micro**.
 5. Key pair → **Create new key pair**: `devops-key`, **ED25519**, **.pem**.
 6. Network settings → **Edit** → create security group `fastapi-devops-sg`:
-   - SSH, 22, **My IP** (Student A)
-   - SSH, 22, Custom `<IP-Student-B>/32`
+   - SSH, 22, **My IP**
+   - optional: SSH, 22, Custom `<IP-second-computer>/32`
    - HTTP, 80, Anywhere-IPv4 `0.0.0.0/0`
    - do **not** open 8000 or 5432.
 7. Storage 8 GiB gp3 → **Launch instance**. Wait for `Running` and `2/2 checks passed`.
@@ -115,7 +116,7 @@ AWS Console:
 
 ---
 
-## Step 3. SSH for Student A
+## Step 3. SSH from your computer
 
 **PowerShell**
 ```powershell
@@ -127,42 +128,25 @@ ssh -i $HOME\.ssh\devops-key.pem ubuntu@<ELASTIC-IP>
 - `icacls` makes the key readable only by you (like `chmod 400`); otherwise SSH refuses it with `UNPROTECTED PRIVATE KEY FILE`.
 - Answer `yes` to the fingerprint question. Expected prompt: `ubuntu@ip-…:~$`.
 
-## Step 4. SSH for Student B (second computer)
+## Step 4. Copy the scripts to the server
 
-**PowerShell, Student B**
-```powershell
-ssh-keygen -t ed25519 -f $HOME\.ssh\devops_studentb -C "studentb"
-Get-Content $HOME\.ssh\devops_studentb.pub
-```
-Send only the public key (one line starting with `ssh-ed25519`) to Student A. The private key never leaves B's computer.
-
-**PowerShell, Student A** — copy the scripts to the server:
+**PowerShell**
 ```powershell
 cd $HOME\docker-api-example\deploy\scripts
-scp -i $HOME\.ssh\devops-key.pem setup.sh add_user.sh ubuntu@<ELASTIC-IP>:~/
+scp -i $HOME\.ssh\devops-key.pem setup.sh deploy.sh add_user.sh ubuntu@<ELASTIC-IP>:~/
 ```
+Expected: three lines with `100%`.
 
-**EC2, Student A**
+**Optional: access from a second computer.** Create a key there with
+`ssh-keygen -t ed25519 -f $HOME\.ssh\devops_second`, put the public `.pub` line in `~/second.pub` on the server and run:
 ```bash
-nano ~/studentb.pub          # paste B's key, Ctrl+O, Enter, Ctrl+X
-sudo bash ~/add_user.sh studentb ~/studentb.pub --sudo
+sudo bash ~/add_user.sh second ~/second.pub --sudo
 ```
-`add_user.sh` creates the user, `.ssh` (700) and `authorized_keys` (600), and gives sudo via `/etc/sudoers.d/` (validated with `visudo -c`).
-
-**PowerShell, Student B**
-```powershell
-ssh -i $HOME\.ssh\devops_studentb studentb@<ELASTIC-IP>
-```
-
-**EC2**
-```bash
-who
-```
-Expected: two lines, `ubuntu` and `studentb`, from different IPs.
+The script creates the user, `.ssh` (700) and `authorized_keys` (600). The private key never leaves its computer.
 
 ---
 
-## Step 5. setup.sh (Student A)
+## Step 5. setup.sh
 
 What it does: updates the system; installs Python, venv, pip, PostgreSQL, Supervisor, Nginx, Git,
 fail2ban, logrotate, curl, jq, ufw; creates `fastapi_service`; creates log/backup/secret folders;
@@ -181,7 +165,15 @@ Expected: `SETUP KLAR!`, the SSH settings, `Currently banned: 0`, `Status: activ
 
 ---
 
-## Step 6. PostgreSQL (Student B)
+### Shortcut: steps 6–12 with one script
+
+```bash
+sudo bash ~/deploy.sh
+```
+`deploy.sh` runs the same steps as 6–12 below and ends with `DEPLOY KLAR!`. Paste the Discord webhook when it asks.
+Use the manual steps to understand and show each part.
+
+## Step 6. PostgreSQL
 
 **EC2**
 ```bash
@@ -200,7 +192,7 @@ sudo ss -tlnp | grep 5432
 ```
 Expected: `127.0.0.1:5432` — PostgreSQL is reachable only from the server itself.
 
-## Step 7. Clone the API (Student B)
+## Step 7. Clone the API
 
 **EC2**
 ```bash
@@ -208,7 +200,7 @@ sudo -u fastapi_service git clone https://github.com/bondarenkovita35-afk/docker
 ```
 Cloned as `fastapi_service`, so the files belong to that user and not to root.
 
-## Step 8. .env, venv, tables (Student B)
+## Step 8. .env, venv, tables
 
 **EC2**
 ```bash
@@ -230,7 +222,7 @@ Expected: `Tables created successfully.` and `Sample data seeded successfully.`
 
 ---
 
-## Step 9. Supervisor — process manager (Student A)
+## Step 9. Supervisor — process manager
 
 Why a process manager: a plain `uvicorn` in the terminal stops when SSH closes. Supervisor runs the API
 in the background, restarts it if it crashes (`autorestart`) and after a reboot (`autostart`).
@@ -247,7 +239,7 @@ curl http://127.0.0.1:8000/status
 ```
 Expected: `fastapi_app: available`, `added process group`, `RUNNING`, `{"message":"OK"}`.
 
-## Step 10. Nginx reverse proxy (Student B)
+## Step 10. Nginx reverse proxy
 
 Uvicorn runs the Python code. Nginx receives internet traffic on port 80 (later 443) and forwards it to
 Uvicorn. Only one program can use a port, so Nginx routes traffic to the right application. It is fast
@@ -272,7 +264,7 @@ Browser: `http://<ELASTIC-IP>/docs` → Swagger UI.
 
 ---
 
-## Step 11. Backup + CRON (Student A)
+## Step 11. Backup + CRON
 
 **EC2**
 ```bash
@@ -283,7 +275,7 @@ sudo crontab -e
 ```
 Add the line from `deploy/config/crontab.txt`:
 ```
-0 2 * * * /usr/local/bin/backup.sh >> /var/log/fastapi_backup.log 2>&1
+0 2 * * * /usr/local/bin/backup.sh > /dev/null
 ```
 The script is owned by root in `/usr/local/bin`, so `fastapi_service` cannot change a script that root runs.
 Format: minute hour day month weekday command → every day at 02:00 (UTC).
@@ -309,7 +301,7 @@ rm ~/latest.dump
 
 ---
 
-## Step 12. Monitoring + Discord (Student B)
+## Step 12. Monitoring + Discord
 
 `monitor_system.sh` checks disk, CPU, RAM, `/status` through Nginx, `fastapi_app` in Supervisor, nginx
 and postgresql, and **failed SSH logins in the last 5 minutes** (5 or more → alert). It writes to
@@ -333,7 +325,7 @@ Do not keep the webhook URL on screen; delete the webhook after recording.
 
 ---
 
-## Step 13. Demo (both)
+## Step 13. Demo
 
 Swagger at `http://<ELASTIC-IP>/docs`:
 1. **GET /movies** → 200, 8 movies.
@@ -372,7 +364,7 @@ Expected: `10 PASS, 0 FAIL`; after reboot `RUNNING` and three times `active`.
 2. **Elastic IPs** → **Release Elastic IP addresses**.
 3. **Volumes** and **Snapshots** — empty.
 4. **Security Groups** → delete `fastapi-devops-sg`.
-5. **Key Pairs** → delete `devops-key`; delete the `.pem` and `devops_studentb*` files on Windows.
+5. **Key Pairs** → delete `devops-key`; delete the `.pem` and `devops_second*` files on Windows.
 6. PowerShell: `ssh-keygen -R <ELASTIC-IP>`.
 7. Discord → delete the webhook.
 8. **Billing → Bills** after 1–2 days: 0.

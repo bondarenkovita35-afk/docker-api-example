@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # =============================================================================
-# add_user.sh - skapar ett eget Linux-konto för en student med SSH-nyckel
+# add_user.sh - skapar ett eget Linux-konto med SSH-nyckel
 #
 # Varför? Varje person loggar in med sitt eget konto och sin egen nyckel.
 # Då syns i loggen vem som gjorde vad, och en nyckel kan tas bort utan att
-# den andra studenten påverkas.
+# de andra påverkas.
 #
 # Användning (på servern):
 #   sudo bash add_user.sh <användarnamn> <fil-med-publik-nyckel.pub> [--sudo]
 #
 # Exempel:
-#   sudo bash add_user.sh studentb /tmp/studentb.pub --sudo
+#   sudo bash add_user.sh second /tmp/second.pub --sudo
 #
 # Endast den PUBLIKA nyckeln (.pub) kopieras till servern. Den privata nyckeln
-# lämnar aldrig studentens egen dator.
+# lämnar aldrig personens egen dator.
 # =============================================================================
 set -Eeuo pipefail
 trap 'echo "[FEL] add_user.sh rad $LINENO: $BASH_COMMAND" >&2' ERR
@@ -78,5 +78,5 @@ if [[ "${GIVE_SUDO}" == "--sudo" ]]; then
 fi
 
 echo
-echo "Testa från studentens dator (Windows PowerShell):"
+echo "Testa från den nya datorn (Windows PowerShell):"
 echo "  ssh -i \$HOME\\.ssh\\<nyckelnamn> ${USERNAME}@<Elastic-IP>"
