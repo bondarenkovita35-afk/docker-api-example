@@ -129,7 +129,7 @@ ok "Alias installerade (gäller från nästa SSH-inloggning, eller: source /etc/
 # --- 6. SSH-härdning ----------------------------------------------------------
 log "6/9 Härdar SSH"
 # Filer i sshd_config.d läses i bokstavsordning, första värdet vinner -> 10- vinner.
-# Samma inställningar som i lärarens guide, men i en egen fil i stället för att
+# Samma inställningar som i kursens guide, men i en egen fil i stället för att
 # ändra /etc/ssh/sshd_config direkt.
 cat > /etc/ssh/sshd_config.d/10-devops-hardening.conf <<'EOF'
 # Installerad av setup.sh
@@ -139,7 +139,7 @@ KbdInteractiveAuthentication no
 PermitRootLogin no
 EOF
 chmod 644 /etc/ssh/sshd_config.d/10-devops-hardening.conf
-# Testa konfigurationen INNAN omstart, annars kan vi låsa ute oss själva
+# Testa konfigurationen INNAN omstart, annars kan jag låsa ute mig själv
 mkdir -p /run/sshd   # sshd -t kräver katalogen, den skapas annars först när ssh startar
 if sshd -t; then
     systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
@@ -170,7 +170,7 @@ ok "fail2ban aktiv (sshd-jail: blockerar IP efter för många misslyckade förs�
 
 # --- 8. Brandvägg -------------------------------------------------------------
 log "8/9 Konfigurerar brandväggen UFW"
-# VIKTIGT: tillåt SSH FÖRST, sedan aktivera, annars tappar vi anslutningen
+# VIKTIGT: tillåt SSH FÖRST, sedan aktivera, annars tappar jag anslutningen
 ufw allow OpenSSH >/dev/null
 ufw allow 80/tcp >/dev/null           # HTTP (Nginx)
 ufw default deny incoming >/dev/null

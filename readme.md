@@ -1,15 +1,16 @@
 # DevOps-examination – utvecklingsmiljö för ett FastAPI-API (G)
 
-Fork av [UA-classroom/docker-api-example](https://github.com/UA-classroom/docker-api-example).
-API:t (filmer, användare, recensioner) driftsätts på en ny Ubuntu 24.04-server i AWS EC2 med
-PostgreSQL, Supervisor och Nginx. Servern sätts upp med ett Bash-skript, och CRON kör backup
-och övervakning med larm till Discord.
+Det här är min DevOps-examination på nivå G. Jag har satt upp en enkel produktionsmiljö för ett API i AWS.
+
+Jag använder film-API:t från [UA-classroom/docker-api-example](https://github.com/UA-classroom/docker-api-example).
+Det körs på en Ubuntu 24.04-server i EC2 med PostgreSQL, Supervisor och Nginx.
+Jag sätter upp servern med ett Bash-skript. CRON kör backup och övervakning, och jag får larm i Discord.
 
 ## Arkitektur
 
 ```
    Min dator (Windows)                        Webbläsare
-   ssh -i devops-key.pem                      http://<Elastic-IP>/docs
+   ssh -i devops-key                          http://<Elastic-IP>/docs
         │ 22                                       │ 80
         ▼                                          ▼
  ┌──── AWS Security Group: in 22 (min IP), in 80 (alla) ────────────────────┐
@@ -29,15 +30,15 @@ och övervakning med larm till Discord.
 
 Port 8000 och 5432 är **inte** öppna mot internet.
 
-## G-krav och lösning
+## G-krav och min lösning
 
-| # | Krav | Lösning |
+| # | Krav | Min lösning |
 |---|------|---------|
 | 1 | EC2 free tier, Security Groups, Elastic IP, från scratch | t3.micro, SG 22/80, Elastic IP ([docs/GUIDE.md](docs/GUIDE.md) steg 1–2) |
 | 2 | SSH-nycklar | AWS-nyckel för `ubuntu`. En andra dator eller användare kan läggas till med egen nyckel ([deploy/scripts/add_user.sh](deploy/scripts/add_user.sh)) |
 | 3 | Bash-skript: alias, paket, extra användare, SCP + körning | [deploy/scripts/setup.sh](deploy/scripts/setup.sh) |
 | 4 | Klona repot till en användares hemkatalog | `/home/fastapi_service/fastapi_app` |
-| 5 | Backup med CRON (databas + loggar) | [deploy/scripts/backup.sh](deploy/scripts/backup.sh), kopia till egen dator med `scp` |
+| 5 | Backup med CRON (databas + loggar) | [deploy/scripts/backup.sh](deploy/scripts/backup.sh), kopia till min dator med `scp` |
 | 6 | Schemalagd monitoring → Discord | [deploy/scripts/monitor_system.sh](deploy/scripts/monitor_system.sh): disk, CPU, RAM, API, Supervisor, misslyckade SSH-inloggningar |
 | 7 | Process manager, `http://<ip>/docs` | Supervisor: [deploy/config/fastapi_app.conf](deploy/config/fastapi_app.conf), [deploy/start.sh](deploy/start.sh) |
 | 8 | Reverse proxy | Nginx: [deploy/config/nginx_fastapi_app](deploy/config/nginx_fastapi_app) |
@@ -46,7 +47,7 @@ Port 8000 och 5432 är **inte** öppna mot internet.
 ## Struktur
 
 ```
-api/                      lärarens API (FastAPI + psycopg2)
+api/                      film-API:t (FastAPI + psycopg2)
   main.py db.py schemas.py exceptions.py
   setup.py                skapar tabeller + testdata (DB_USER kan nu sättas i .env)
   requirements.txt        låsta versioner
@@ -67,9 +68,11 @@ TROUBLESHOOTING.md        vanliga fel och lösningar
 .env.example              exempel, inga riktiga hemligheter
 ```
 
-## Skillnader mot lärarens repetitionsguide
+## Mina val
 
-| Guiden | Här | Varför |
+Jag utgick från repetitionsguiden i kursen, men jag har ändrat några saker.
+
+| I guiden | Min lösning | Varför |
 |--------|-----|--------|
 | t2.micro | t3.micro | t2 finns inte i eu-north-1 |
 | port 8000 öppen | stängd, Uvicorn på 127.0.0.1 | all trafik via Nginx, färre öppna portar |
@@ -83,15 +86,15 @@ TROUBLESHOOTING.md        vanliga fel och lösningar
 
 ## Testat
 
-Hela flödet är testat på en ren Ubuntu 24.04 med systemd, i en container:
+Först i en ren Ubuntu 24.04-container och sedan på EC2-servern:
 
-- `setup.sh` och `deploy.sh`: utan fel, även när de körs en andra gång.
+- `setup.sh` och `deploy.sh`: utan fel. I containern även när de körs en andra gång.
 - `smoke_test.sh` via Nginx: 10 PASS, 0 FAIL.
 - Krasch (`kill -9`): Supervisor startar API:t igen.
 - Omstart av servern: API, Nginx, PostgreSQL, CRON och fail2ban startar av sig själva.
-- `backup.sh` och återställning med `pg_restore`: alla rader kommer tillbaka.
-
-Det som bara kan testas på AWS är Security Group och Elastic IP.
+- `backup.sh`: fungerar. Återställning med `pg_restore` i containern: alla rader kommer tillbaka.
+- Port 8000 och 5432: går inte att nå från internet.
+- Larm: meddelandet kommer fram i Discord.
 
 ## Säkerhet
 
@@ -102,11 +105,5 @@ Det som bara kan testas på AWS är Security Group och Elastic IP.
 
 ## Efter inspelningen
 
-Terminera instansen, släpp Elastic IP, ta bort Security Group, nyckelpar och Discord-webhook.
-Kontrollera Billing.
-
----
-
-Lärarens ursprungliga anteckningar (för Docker/VG):
-1. Rename .env.example to .env
-2. Add a dockerignore file later
+Jag tar bort instansen, Elastic IP, Security Group, nyckelparet och Discord-webhooken.
+Sedan kontrollerar jag Billing.

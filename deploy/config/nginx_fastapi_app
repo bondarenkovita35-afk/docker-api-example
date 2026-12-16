@@ -2,7 +2,7 @@
 # Internet -> Nginx :80 -> Uvicorn 127.0.0.1:8000 -> FastAPI
 server {
     listen 80;
-    server_name _;              # alla namn/IP-adresser (vi har ingen domän)
+    server_name _;              # alla namn/IP-adresser (jag har ingen domän)
 
     server_tokens off;          # visa inte Nginx-versionen
 
