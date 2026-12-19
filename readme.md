@@ -6,6 +6,8 @@ Jag använder film-API:t från [UA-classroom/docker-api-example](https://github.
 Det körs på en Ubuntu 24.04-server i EC2 med PostgreSQL, Supervisor och Nginx.
 Jag sätter upp servern med ett Bash-skript. CRON kör backup och övervakning, och jag får larm i Discord.
 
+**Video:** https://drive.google.com/file/d/12T_2XYN_4sO2CnxBiooDLUxkM1Osomgd/view?usp=sharing
+
 ## Arkitektur
 
 ```
